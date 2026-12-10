@@ -188,7 +188,14 @@ h1 .em{color:#c9a24b}
 
 
 def main():
-    today = datetime.datetime.now(PT).date()
+    # The card is scheduled to publish at 9:35 AM Eastern, so "today" has to mean
+    # the day of that publish slot -- Eastern, not Pacific. The two agree at 9:35 AM
+    # ET; they only differ for a run between 9 PM and midnight Pacific, when Eastern
+    # has already rolled into tomorrow. Using Pacific there built YESTERDAY's card
+    # while the workflow stamped .last_post_date with TODAY's Eastern date, so the
+    # real card for that day was never built and every later firing skipped it
+    # (10 Dec 2026: a Wednesday card went out on Thursday morning).
+    today = datetime.datetime.now(ET).date()
     date_iso = today.strftime("%Y-%m-%d")
     pretty = today.strftime("%A, %B %-d")
     print(f"Building marquee card for {pretty}", flush=True)
