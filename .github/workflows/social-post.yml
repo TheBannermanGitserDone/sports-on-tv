@@ -19,6 +19,13 @@ name: Daily Social Card
 # is abandoned -- and the run FAILS, so a missed day is visible instead of silent.
 #
 # A per-day marker (.last_post_date) means the card is scheduled at most once a day.
+#
+# ONE TIMEZONE, AND WHY: every date here is EASTERN, and render_card.py builds the
+# card for the Eastern date too. That is the timezone of the 9:35 AM ET publish slot.
+# They used to disagree -- the marker was Eastern while the card was built for the
+# Pacific date -- so a run between 9 PM and midnight Pacific built yesterday's card
+# and then marked today as done, and no card for that day was ever built. Keep both
+# sides on Eastern.
 
 on:
   schedule:
@@ -30,7 +37,12 @@ on:
     - cron: "0 11 * * *"   # 7 AM EDT / 6 AM EST
     - cron: "0 12 * * *"   # 8 AM EDT / 7 AM EST
     - cron: "0 13 * * *"   # 9 AM EDT / 8 AM EST
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Post again even if a card already went out today (Eastern)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -55,12 +67,15 @@ jobs:
           CUTOFF=$(( 12 * 60 ))
           LAST=$(cat .last_post_date 2>/dev/null || echo none)
           echo "Eastern now: $(TZ=America/New_York date '+%Y-%m-%d %H:%M')  |  last posted: $LAST"
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "Manual run - proceeding regardless of the clock."
-            echo "run=yes" >> "$GITHUB_OUTPUT"
-          elif [ "$TODAY" = "$LAST" ]; then
+          if [ "$TODAY" = "$LAST" ] && [ "${{ inputs.force }}" != "true" ]; then
+            # Checked BEFORE the manual-run branch: a rescue dispatch must never
+            # double-post a card that already went out. Run it with force: true to
+            # override deliberately.
             echo "Already posted today - nothing to do."
             echo "run=no" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "Manual run - proceeding regardless of the clock."
+            echo "run=yes" >> "$GITHUB_OUTPUT"
           elif [ "$NOWMIN" -lt "$CUTOFF" ]; then
             echo "Nothing posted for $TODAY yet and it is before 12:00 ET - proceeding."
             echo "run=yes" >> "$GITHUB_OUTPUT"
